@@ -51,7 +51,7 @@ Headers run in **Montserrat Bold**, body text in **Inter Regular**. The logo is 
 
 ## Business Structure
 
-Three tiers, each owning a different scope of the business.
+Three tiers, each owning a different scope of the business. Direction and policy flow down, performance data and reporting flow back up.
 
 ```mermaid
 flowchart TD
@@ -59,38 +59,55 @@ flowchart TD
     REGIONAL["🌎 Regional<br/>Logistics<br/>Laws / Governance<br/>Expansion"]
     STORE["🍜 Individual Store<br/>Workers<br/>Operations<br/>Supply Chain Control"]
 
-    HQ --> REGIONAL --> STORE
+    HQ -- "budget, policy, data standards" --> REGIONAL
+    REGIONAL -- "staffing rules, store playbooks" --> STORE
+    STORE -. "sales, ops, supply data" .-> REGIONAL
+    REGIONAL -. "regional rollups" .-> HQ
 
     style HQ fill:#1B1F21,stroke:#C65A2E,stroke-width:2px,color:#F2E6D8
     style REGIONAL fill:#4C5A3A,stroke:#C65A2E,stroke-width:2px,color:#F2E6D8
     style STORE fill:#C65A2E,stroke:#1B1F21,stroke-width:2px,color:#1B1F21
 ```
 
-HQ owns money, data, and partnerships company wide. Regional turns that strategy into local execution: logistics, compliance, new store expansion. Individual Store is where the work happens day to day: staffing, operations, and keeping supply chain moving on the ground.
+*Solid arrows are direction flowing down the org, dashed arrows are data and reporting flowing back up.*
 
-This hierarchy maps straight onto the role system in auth, see [Step 3](#step-3-auth).
+**HQ**
+- **Finance / Treasury:** company wide budgeting, revenue consolidation, investor and lender relationships
+- **Data Management:** owns the data warehouse, sets reporting standards every region has to follow
+- **Partnerships:** supplier contracts, franchise deals, brand licensing
+
+**Regional**
+- **Logistics:** coordinates supply routes and vendors across every store in the region
+- **Laws / Governance:** health codes, labor law, permits, anything that differs state to state
+- **Expansion:** site selection and rollout planning for new stores in the region
+
+**Individual Store**
+- **Workers:** hiring, scheduling, day to day staff management
+- **Operations:** kitchen flow, service, inventory on hand
+- **Supply Chain Control:** receiving shipments, tracking deliveries, flagging shortages up to Regional
+
+This hierarchy maps straight onto the role system in auth: an HQ login sees every store, a Regional login sees their region, a Store login sees only their own store. See [Step 3](#step-3-auth).
 
 ---
 
 ## System Architecture
 
-Two user facing sides, Store and Customer, sharing one backend and one database.
+Two user facing sides, Store and Customer, sharing one backend API and one database. Neither side ever talks to the other directly, both go through the same shared layer at the bottom, which is what keeps data consistent everywhere.
 
 ```mermaid
 flowchart TD
-    PLATFORM["ConvergEat Platform<br/>shared backend + database"]
-
-    PLATFORM --> STORE_SIDE["Store"]
-    PLATFORM --> CUST_SIDE["Customer"]
+    STORE_SIDE["🍳 Store"]
+    CUST_SIDE["🥡 Customer"]
 
     STORE_SIDE --> RECRUIT["Recruit"]
     STORE_SIDE --> SUPPLY["Supply Chain"]
-    RECRUIT --> EXT["External / Internal Systems"]
+    RECRUIT --> EXT["External / Internal<br/>Hiring Systems"]
     EXT --> PAYROLL["Payroll"]
     SUPPLY --> COMMS["Comms + GPS Tracking"]
+    COMMS --> SHIPSTATUS["Live Shipment Status"]
 
-    CUST_SIDE --> APP["App"]
-    CUST_SIDE --> WEB["Website"]
+    CUST_SIDE --> APP["App<br/>React Native"]
+    CUST_SIDE --> WEB["Website<br/>Next.js"]
     APP --> UI["UI Layer<br/>Menu, Costs, Location/Distance"]
     WEB --> UI
     UI --> AUTH["Login / Auth"]
@@ -99,14 +116,22 @@ flowchart TD
     AUTH --> HIST["Order History"]
     AUTH --> EVENTS["Events"]
 
-    style PLATFORM fill:#1B1F21,stroke:#C65A2E,stroke-width:2px,color:#F2E6D8
-    style STORE_SIDE fill:#4C5A3A,stroke:#1B1F21,color:#F2E6D8
-    style CUST_SIDE fill:#C65A2E,stroke:#1B1F21,color:#1B1F21
+    PAYROLL --> BACKEND["Shared Backend API"]
+    SHIPSTATUS --> BACKEND
+    POINTS --> BACKEND
+    RES --> BACKEND
+    HIST --> BACKEND
+    EVENTS --> BACKEND
+    BACKEND --> DB[("PostgreSQL<br/>+ Redis cache")]
+
+    style STORE_SIDE fill:#4C5A3A,stroke:#1B1F21,stroke-width:2px,color:#F2E6D8
+    style CUST_SIDE fill:#C65A2E,stroke:#1B1F21,stroke-width:2px,color:#1B1F21
     style RECRUIT fill:#F2E6D8,stroke:#4C5A3A,color:#1B1F21
     style SUPPLY fill:#F2E6D8,stroke:#4C5A3A,color:#1B1F21
     style EXT fill:#F2E6D8,stroke:#6B665E,color:#1B1F21
     style PAYROLL fill:#4C5A3A,stroke:#1B1F21,color:#F2E6D8
     style COMMS fill:#4C5A3A,stroke:#1B1F21,color:#F2E6D8
+    style SHIPSTATUS fill:#4C5A3A,stroke:#1B1F21,color:#F2E6D8
     style APP fill:#F2E6D8,stroke:#C65A2E,color:#1B1F21
     style WEB fill:#F2E6D8,stroke:#C65A2E,color:#1B1F21
     style UI fill:#C65A2E,stroke:#1B1F21,color:#1B1F21
@@ -115,13 +140,20 @@ flowchart TD
     style RES fill:#6B665E,stroke:#1B1F21,color:#F2E6D8
     style HIST fill:#6B665E,stroke:#1B1F21,color:#F2E6D8
     style EVENTS fill:#6B665E,stroke:#1B1F21,color:#F2E6D8
+    style BACKEND fill:#1B1F21,stroke:#C65A2E,stroke-width:2px,color:#F2E6D8
+    style DB fill:#1B1F21,stroke:#C65A2E,stroke-width:2px,color:#F2E6D8
 ```
 
-**Store side:** Recruit feeds external and internal hiring systems into Payroll. Supply Chain runs comms and GPS tracking on shipments, shown live on the store dashboard.
+**Store side, branch by branch:**
+- **Recruit → External/Internal Hiring Systems → Payroll:** a new hire entered through recruiting flows straight into payroll setup, so there's no separate manual step to activate someone's pay once they're hired.
+- **Supply Chain → Comms + GPS Tracking → Live Shipment Status:** every inbound shipment reports its position, so a store manager sees real time ETA instead of a static delivery window.
 
-**Customer side:** App (React Native) and Website (Next.js) both sit on one shared UI layer, menu, pricing, location and distance. That layer sits on Login/Auth, which opens up points, reservations, order history, and events.
+**Customer side, branch by branch:**
+- **App and Website → UI Layer:** both clients render off the same menu, pricing, and location/distance logic, so a price change made once shows up identically in the app and on the site.
+- **UI Layer → Login/Auth:** browsing the menu doesn't require an account, but placing an order, saving a card, or earning points does, that's the gate.
+- **Auth → Points, Reservations, Order History, Events:** these four features all require a logged in customer and all read and write against that customer's own row in the database.
 
-Both sides hit the same backend API and PostgreSQL database. A price change or store closing shows up instantly across app, website, and internal dashboard.
+**Where it all meets:** Payroll, shipment status, and every customer feature above all write into the same **Shared Backend API**, which is the only thing that talks to **PostgreSQL and Redis**. That single choke point is what makes the whole platform consistent, a store closing early updates once in the database and every surface, app, website, and internal dashboard, reflects it immediately.
 
 ---
 
@@ -208,6 +240,15 @@ erDiagram
     }
 ```
 
+**Reading the diagram:** `||--o{` means one to many, one record on the left can have many on the right, but each record on the right belongs to exactly one on the left.
+
+- **`region` → `store`:** one region has many stores. `store` carries `region_id` as its foreign key back to `region`.
+- **`store` → `employee`:** one store has many employees. Each `employee` row carries `store_id`, and `payroll_status` is what the Recruit → Payroll pipeline updates.
+- **`store` → `supply_shipment`:** one store receives many shipments. `gps_status` is stored as `jsonb` rather than its own table, since it's a live tracking payload that gets overwritten, not historical data worth normalizing.
+- **`store` → `order` and `store` → `reservation`:** a store fulfills many orders and hosts many reservations, both carry `store_id`.
+- **`customer` → `order` and `customer` → `reservation`:** a customer places many orders and books many reservations, both carry `customer_id`.
+- **`order` is the join point:** it's the one table with two foreign keys, `customer_id` and `store_id`, which is what connects the customer side of the schema to the store side. It's not a pure join table since it carries its own data (`items`, `total_cost`, `status`), but structurally it's what ties the two halves together.
+
 ---
 
 ## Build Order
@@ -216,12 +257,12 @@ Build in this order. Each step depends on the one before it.
 
 ```mermaid
 flowchart LR
-    A["1. Database<br/>PostgreSQL + Redis"] --> B["2. Backend API<br/>orders, payroll, supply, customer"]
-    B --> C["3. Auth<br/>JWT/OAuth2 + roles"]
-    C --> D["4. Store Dashboard"]
-    D --> E["5. App + Website<br/>+ Stripe"]
-    E --> F["6. Analytics<br/>dbt into warehouse"]
-    F --> G["7. Deployment<br/>AWS, Docker, CI/CD"]
+    A["1. Database<br/>PostgreSQL + Redis"] -- "schema to query against" --> B["2. Backend API<br/>orders, payroll, supply, customer"]
+    B -- "routes to protect" --> C["3. Auth<br/>JWT/OAuth2 + roles"]
+    C -- "secured endpoints" --> D["4. Store Dashboard"]
+    D -- "same endpoints, customer role" --> E["5. App + Website<br/>+ Stripe"]
+    E -- "real transactional data" --> F["6. Analytics<br/>dbt into warehouse"]
+    F -- "a live system to run" --> G["7. Deployment<br/>AWS, Docker, CI/CD"]
 
     style A fill:#1B1F21,stroke:#C65A2E,color:#F2E6D8
     style B fill:#4C5A3A,stroke:#C65A2E,color:#F2E6D8
@@ -231,6 +272,8 @@ flowchart LR
     style F fill:#6B665E,stroke:#1B1F21,color:#F2E6D8
     style G fill:#1B1F21,stroke:#C65A2E,color:#F2E6D8
 ```
+
+*Each label on the arrows is what the next step actually needs from the step before it, that's the dependency, not just a suggested order.*
 
 ### 1. Database
 PostgreSQL first, Redis alongside it. Every layer above reads or writes to these, so the schema and connection pooling have to exist before any endpoint gets written.
